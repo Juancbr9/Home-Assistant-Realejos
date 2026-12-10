@@ -12,6 +12,7 @@ Plano 3D de la vivienda (Three.js) para el dashboard de la tablet. **La geometr�
 - **🧹 Aspirar**: toca las habitaciones que quieras (se marcan en azul) y pulsa **▶ Limpiar N habitaciones**. Sin selección, **▶ Limpiar todo**. También pausa y volver a la base. El panel del robot muestra estado, batería y en qué habitación está.
 - **🗺️ Mapa Dreame**: alterna entre el suelo "limpio" (madera/baldosa, sombras junto a las paredes) y la imagen original del Dreame (con el recorrido, que se refresca cada 5 s mientras limpia).
 - **✥ Colocar**: arrastra los dispositivos (TV, Sonos, termo, V2C…) a su sitio. Se guarda en la tablet; **📋 Copiar posiciones** da el texto para pegar en `DEVICE_POS` y fijarlo para todas las pantallas.
+- **🐈 Aspirar arenero**: botón con una zona naranja en el suelo, colocado encima del arenero. Tócalo y vuelve a tocarlo para confirmar: el robot va a aspirar solo ese rectángulo (1,2 × 1,0 m, 2 pasadas). Mantener pulsado muestra las coordenadas de la zona. Muévelo a su sitio con **✥ Colocar**; se pueden añadir más zonas en `ZONES`.
 - Botones: vista 3D / planta, paredes bajas, ocultar nombres.
 - Fuera de HA se abre en **modo demo**, con un mapa Dreame simulado a partir de las medidas de la casa.
 
@@ -44,9 +45,14 @@ Al principio del archivo, en el bloque `CONFIGURACIÓN`:
 - `CONFIG` → entidades del robot (o `null` para autodetectar), servicio de limpieza por habitaciones (`dreame_vacuum.vacuum_clean_segment`), altura de paredes y umbrales de detección de paredes.
 - `ROOM_CONFIG` → asocia cada habitación del Dreame (por su nombre, sin tildes; o por `ids`) con su luz (`light.*`) y tipo de suelo (`wood`, `tile`, `tile2`, `pave`). Si en la app del Dreame las habitaciones tienen otros nombres, añádelos a `match`.
 - `DEVICES` → TV LG, Sonos, Chromecast, termo Ariston, cargador V2C, altavoces IKEA: entidad, icono, habitación inicial y altura.
-- `DEVICE_POS` → posiciones exactas de los dispositivos (lo que copia "📋 Copiar posiciones").
+- `ZONES` → zonas de limpieza rápida (arenero): nombre, icono, tamaño en metros y pasadas.
+- `DEVICE_POS` → posiciones exactas de los dispositivos y zonas (lo que copia "📋 Copiar posiciones").
 
 Las luces o dispositivos cuya entidad no existe en HA aparecen con borde rojo.
+
+### Botón "Aspirar arenero" en el dashboard
+
+Además del botón del plano, `ha/aspirar_arenero.yaml` tiene un script (`script.aspirar_arenero`) y una tarjeta de botón con confirmación para cualquier panel o para usarlo en automatizaciones. Hay que poner la entidad del robot y la zona del arenero: colócalo en el plano con **✥ Colocar** y al soltarlo te muestra la zona `[x0, y0, x1, y1]` para copiarla en el script.
 
 ### Si algo no se ve bien
 

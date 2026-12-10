@@ -42,6 +42,11 @@
   body.compact .dev{padding:3px}
   body.placing .dev{cursor:grab;border-color:var(--sel);border-style:dashed}
   body.placing .dev.drag{cursor:grabbing}
+  .dev.zone{border-color:rgba(255,183,77,.6)}
+  .dev.zone .ic{background:#8a5a14}
+  .dev.zone.armed{background:var(--on);color:#2b1a00}
+  .dev.zone.armed small{color:#2b1a00}
+  .dev.zone.armed .ic{background:#fff3e0;box-shadow:0 0 12px var(--on)}
 
   #toolbar{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:10;pointer-events:none}
   #toolbar button{pointer-events:auto;background:var(--panel);color:var(--text);border:1px solid rgba(255,255,255,.1);
@@ -120,6 +125,7 @@ const CONFIG = {
   mapCamera: params.get('camera') || null,   // p. ej. 'camera.dreame_l10s_ultra_map' (null = autodetectar)
   battery:   null,                           // p. ej. 'sensor.dreame_l10s_ultra_battery_level' (null = autodetectar)
   cleanService: 'dreame_vacuum.vacuum_clean_segment',   // servicio para limpiar habitaciones concretas
+  zoneService:  'dreame_vacuum.vacuum_clean_zone',      // servicio para limpiar una zona (botón del arenero)
   wallHeight: 2.5, wallLow: 1.0,
   // Detección de paredes en la imagen del mapa: píxeles grises (poca saturación) y no muy claros.
   wallDetect: { maxSat: 28, maxLum: 205 },
@@ -155,7 +161,14 @@ const DEVICES = [
   { name:'Altavoz IKEA 2', icon:'🎵', entity:'media_player.ikea_2',      room:'trabajo',  h:1.0, tap:'more-info' },
 ];
 
-// Posiciones fijas de dispositivos en coordenadas del robot (mm). Pega aquí lo que copia "📋 Copiar posiciones".
+// Zonas de limpieza rápida: botón en el plano que manda el robot a aspirar un rectángulo alrededor.
+// size = [ancho, fondo] en metros · repeats = pasadas (1-3) · room = habitación donde aparece al principio.
+// Arrástrala a su sitio con "✥ Colocar". Para enviar: tocar y volver a tocar (evita envíos sin querer).
+const ZONES = [
+  { name:'Aspirar arenero', icon:'🐈', room:'lavadero', size:[1.2, 1.0], repeats:2 },
+];
+
+// Posiciones fijas de dispositivos y zonas en coordenadas del robot (mm). Pega aquí lo que copia "📋 Copiar posiciones".
 const DEVICE_POS = {};
 
 /* =====================================================================
@@ -694,6 +707,59 @@ function placeDevices(){
     d.obj.position.set(X, d.h || 1.2, Z);
     d.obj.visible = true;
   }
+  for (const z of ZONES){
+    const fixed = savedPos[z.name] || DEVICE_POS[z.name];
+    let X, Z;
+    if (fixed){ X = fixed[0] / 1000; Z = -fixed[1] / 1000; }
+    else {
+      const r = MAP.rooms.find(r => r.pix.length && norm(r.name).includes(norm(z.room))) ||
+                MAP.rooms.filter(r => r.pix.length).sort((a, b) => b.area - a.area)[0];
+      X = (r ? r.X : 0) + 0.6; Z = r ? r.Z : 0;
+    }
+    z.obj.position.set(X, 0, Z);
+    z.obj.visible = z.chip.visible = true;
+  }
+}
+
+/* =====================================================================
+   ZONAS DE LIMPIEZA RÁPIDA (p. ej. arenero)
+   ===================================================================== */
+const zoneMat = new THREE.MeshBasicMaterial({ color:0xffb74d, transparent:true, opacity:0.28, depthWrite:false });
+for (const z of ZONES){
+  const [sw, sd] = z.size;
+  z.obj = new THREE.Group(); z.obj.visible = false;
+  const area = new THREE.Mesh(new THREE.PlaneGeometry(sw, sd), zoneMat);
+  area.rotation.x = -Math.PI / 2; area.position.y = 0.012; area.renderOrder = 2;
+  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
+    [[-sw/2,-sd/2],[sw/2,-sd/2],[sw/2,sd/2],[-sw/2,sd/2]].map(([x, y]) => new THREE.Vector3(x, 0.015, y))),
+    new THREE.LineDashedMaterial({ color:0xffb74d, dashSize:0.12, gapSize:0.08 }));
+  line.computeLineDistances();
+  const el = document.createElement('div');
+  el.className = 'dev zone';
+  el.innerHTML = `<span class="ic">${z.icon}</span><span class="txt"><b></b><small>Toca para enviar el robot</small></span>`;
+  el.querySelector('b').textContent = z.name;
+  z.el = el; z.small = el.querySelector('small');
+  const chip = new CSS2DObject(el); chip.position.y = 0.35; chip.visible = false; z.chip = chip;
+  z.obj.add(area, line, chip);
+  scene.add(z.obj);
+  bindPress(el, () => zoneTap(z), () => toast(`${z.name} · zona [${zoneRect(z).join(', ')}] · ${z.repeats || 1} pasada(s)`), z);
+}
+function zoneRect(z){   // [x0, y0, x1, y1] en mm del robot
+  const x = z.obj.position.x * 1000, y = -z.obj.position.z * 1000, hw = z.size[0] * 500, hd = z.size[1] * 500;
+  return [x - hw, y - hd, x + hw, y + hd].map(Math.round);
+}
+function zoneTap(z){
+  if (!ENT.vac){ toast('No encuentro el robot en Home Assistant'); return; }
+  if (!z.armed){
+    z.armed = true; z.el.classList.add('armed'); z.small.textContent = 'Toca otra vez para confirmar';
+    clearTimeout(z.armT);
+    z.armT = setTimeout(() => { z.armed = false; z.el.classList.remove('armed'); z.small.textContent = 'Toca para enviar el robot'; }, 4000);
+    return;
+  }
+  clearTimeout(z.armT); z.armed = false; z.el.classList.remove('armed'); z.small.textContent = 'Toca para enviar el robot';
+  const [dom, srv] = CONFIG.zoneService.split('.');
+  callService(dom, srv, { entity_id:ENT.vac, zone:[zoneRect(z)], repeats:z.repeats || 1 });
+  toast(`${z.icon} Robot en camino: ${z.name}`);
 }
 
 /* =====================================================================
@@ -767,6 +833,7 @@ function bindPress(el, onTap, onHold, dev){
       drag = false; controls.enabled = true; el.classList.remove('drag');
       savedPos[dev.name] = [Math.round(dev.obj.position.x * 1000), Math.round(-dev.obj.position.z * 1000)];
       localStorage.setItem(LS_KEY, JSON.stringify(savedPos));
+      if (dev.size) toast(`Zona para el script de HA: [${zoneRect(dev).join(', ')}]`);
       return;
     }
     if (t){ clearTimeout(t); t = null; if (!held) onTap(); }
@@ -1014,14 +1081,15 @@ function buildDemo(){
   DEMO['sensor.v2c_trydan_potencia_carga'] = { state:'0', attributes:{ unit_of_measurement:'kW' } };
 }
 
-let demoTargets = [], demoGoal = null, demoRooms = [];
+let demoGoal = null, demoRooms = [], demoZone = null;
 function demoService(domain, service, data){
   const v = DEMO['vacuum.dreame_demo'];
   if (domain === 'vacuum' || domain === 'dreame_vacuum'){
-    if (service === 'start'){ v.state = 'cleaning'; if (!demoRooms.length) demoRooms = []; }
+    if (service === 'start') v.state = 'cleaning';
     else if (service === 'pause') v.state = 'paused';
-    else if (service === 'return_to_base'){ v.state = 'returning'; demoGoal = [0, 160]; }
-    else if (service === 'vacuum_clean_segment'){ v.state = 'cleaning'; demoRooms = [].concat(data.segments); demoGoal = null; }
+    else if (service === 'return_to_base'){ v.state = 'returning'; demoGoal = [0, 160]; demoZone = null; }
+    else if (service === 'vacuum_clean_segment'){ v.state = 'cleaning'; demoRooms = [].concat(data.segments); demoGoal = null; demoZone = null; }
+    else if (service === 'vacuum_clean_zone'){ v.state = 'cleaning'; demoZone = { r:data.zone[0], left:8 * (data.repeats || 1) }; demoGoal = null; }
   } else {
     const s = DEMO[data.entity_id] || (DEMO[data.entity_id] = { state:'off', attributes:{} });
     if (service === 'toggle') s.state = isOn(s) ? 'off' : 'on';
@@ -1032,6 +1100,10 @@ function demoTick(){
   if (mode() !== 'demo' || !MAP) return;
   const v = DEMO['vacuum.dreame_demo'], cam = DEMO['camera.dreame_demo_map'], bat = DEMO['sensor.dreame_demo_battery_level'];
   const p = cam.attributes.vacuum_position;
+  if (v.state === 'cleaning' && !demoGoal && demoZone){
+    if (demoZone.left-- <= 0){ demoZone = null; v.state = 'returning'; demoGoal = [0, 160]; }
+    else { const [x0, y0, x1, y1] = demoZone.r; demoGoal = [x0 + 150 + Math.random() * (x1 - x0 - 300), y0 + 150 + Math.random() * (y1 - y0 - 300)]; }
+  }
   if (v.state === 'cleaning' && !demoGoal){
     const pool = MAP.rooms.filter(r => r.pix.length && (!demoRooms.length || demoRooms.includes(r.id)));
     const r = pool[Math.floor(Math.random() * pool.length)];
