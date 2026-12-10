@@ -6,8 +6,8 @@
 <title>Plano 3D Casa</title>
 <style>
   :root{
-    --bg:#111418; --panel:rgba(22,26,32,.86); --text:#e8eaed; --muted:#9aa0a6;
-    --on:#ffb74d; --active:#4fc3f7; --off:#5f6368; --bad:#e57373;
+    --bg:#111418; --panel:rgba(22,26,32,.88); --text:#e8eaed; --muted:#9aa0a6;
+    --on:#ffb74d; --active:#4fc3f7; --off:#5f6368; --bad:#e57373; --sel:#4fc3f7;
   }
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;
@@ -21,9 +21,13 @@
     background:var(--panel);border:1px solid rgba(255,255,255,.08);
     font-size:12px;font-weight:600;letter-spacing:.2px;white-space:nowrap;
     box-shadow:0 2px 8px rgba(0,0,0,.35);transition:background .25s,color .25s}
-  .room.nolight{cursor:default;opacity:.8;font-weight:500}
+  .room.nolight{opacity:.85;font-weight:500}
   .room.on{background:var(--on);color:#2b1a00;border-color:transparent}
   .room.missing{border-color:var(--bad)}
+  .room.sel{outline:2px solid var(--sel);outline-offset:1px}
+  .room .n{display:inline-grid;place-items:center;min-width:16px;height:16px;margin-left:6px;padding:0 3px;
+    border-radius:8px;background:var(--sel);color:#00222e;font-size:10px}
+  body.compact .room{font-size:10px;padding:2px 7px}
 
   .dev{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:6px;
     padding:4px 8px 4px 4px;border-radius:14px;background:var(--panel);
@@ -36,13 +40,34 @@
   .dev small{display:block;color:var(--muted);font-size:10px}
   body.compact .dev .txt{display:none}
   body.compact .dev{padding:3px}
+  body.placing .dev{cursor:grab;border-color:var(--sel);border-style:dashed}
+  body.placing .dev.drag{cursor:grabbing}
 
-  #toolbar{position:fixed;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:10}
-  #toolbar button{background:var(--panel);color:var(--text);border:1px solid rgba(255,255,255,.1);
+  #toolbar{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:10;pointer-events:none}
+  #toolbar button{pointer-events:auto;background:var(--panel);color:var(--text);border:1px solid rgba(255,255,255,.1);
     border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer}
   #toolbar button.sel{background:var(--active);color:#00222e;border-color:transparent}
-  #status{position:fixed;bottom:8px;left:10px;font-size:11px;color:var(--muted);z-index:10}
-  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
+  #toolbar .sep{width:6px}
+  #toolbar .hidden{display:none}
+
+  #vac{position:fixed;right:10px;bottom:10px;z-index:10;background:var(--panel);border:1px solid rgba(255,255,255,.1);
+    border-radius:14px;padding:8px;display:none;gap:8px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+  #vac.show{display:flex}
+  #vac .vh{display:flex;align-items:center;gap:8px;cursor:pointer;padding-right:4px}
+  #vac .vic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--off);font-size:17px}
+  #vac.cleaning .vic{background:var(--active);box-shadow:0 0 12px var(--active)}
+  #vac.error .vic{background:var(--bad)}
+  #vac b{font-size:12px;display:block}
+  #vac small{font-size:11px;color:var(--muted);display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #vac button{background:rgba(255,255,255,.08);color:var(--text);border:0;border-radius:10px;padding:8px 10px;
+    font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  #vac button.go{background:var(--active);color:#00222e}
+
+  #status{position:fixed;bottom:8px;left:10px;font-size:11px;color:var(--muted);z-index:10;max-width:55vw}
+  #msg{position:fixed;inset:0;display:none;place-items:center;z-index:5;padding:24px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
+  #msg.show{display:grid}
+  #msg b{color:var(--text)}
+  #toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(20px);
     background:var(--panel);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;
     transition:all .25s;pointer-events:none;z-index:20;max-width:86vw;text-align:center}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -61,7 +86,20 @@
   <button data-view="top">Planta</button>
   <button id="btnWalls">Paredes bajas</button>
   <button id="btnNames">Ocultar nombres</button>
+  <span class="sep"></span>
+  <button data-mode="light" class="sel">💡 Luces</button>
+  <button data-mode="clean">🧹 Aspirar</button>
+  <button id="btnTex">🗺️ Mapa Dreame</button>
+  <button id="btnPlace">✥ Colocar</button>
+  <button id="btnExport" class="hidden">📋 Copiar posiciones</button>
 </div>
+<div id="vac">
+  <div class="vh" id="vHead"><span class="vic">🤖</span><div><b id="vName">Robot</b><small id="vState">—</small></div></div>
+  <button id="vGo" class="go">▶ Limpiar todo</button>
+  <button id="vPause" title="Pausa">⏸</button>
+  <button id="vDock" title="Volver a la base">⌂</button>
+</div>
+<div id="msg"></div>
 <div id="status"></div>
 <div id="toast"></div>
 
@@ -70,87 +108,62 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
+const params = new URLSearchParams(location.search);
+
 /* =====================================================================
-   CONFIGURACIÓN — edita aquí nombres, entidades y posiciones
-   Coordenadas en metros. Origen = esquina interior superior-izquierda
-   del plano (Habitación 1). x → hacia la cocina, z → hacia la entrada.
+   CONFIGURACIÓN
+   La geometría (paredes, habitaciones, robot, base) sale del mapa de la
+   integración Dreame Vacuum. Aquí solo se asocian luces y dispositivos.
    ===================================================================== */
-const W = 9.86, D = 7.06;          // interior de la vivienda (plano acotado)
-const H = 2.5, H_LOW = 1.0;        // altura de paredes normal / modo "paredes bajas"
-const EXT = 0.25, INT = 0.1;       // grosor de muros exteriores / tabiques
+const CONFIG = {
+  vacuum:    params.get('vacuum') || null,   // p. ej. 'vacuum.dreame_l10s_ultra'  (null = autodetectar)
+  mapCamera: params.get('camera') || null,   // p. ej. 'camera.dreame_l10s_ultra_map' (null = autodetectar)
+  battery:   null,                           // p. ej. 'sensor.dreame_l10s_ultra_battery_level' (null = autodetectar)
+  cleanService: 'dreame_vacuum.vacuum_clean_segment',   // servicio para limpiar habitaciones concretas
+  wallHeight: 2.5, wallLow: 1.0,
+  // Detección de paredes en la imagen del mapa: píxeles grises (poca saturación) y no muy claros.
+  wallDetect: { maxSat: 28, maxLum: 205 },
+  imageRefresh: { cleaning: 5, idle: 120 },  // segundos entre descargas del mapa (modo "Mapa Dreame")
+};
 
-// light: entidad que se enciende/apaga al tocar la habitación (null = sin luz)
-const ROOMS = [
-  { id:'hab1',     name:'Dormitorio principal', floor:'wood',  light:'light.dormitorio',       label:[1.35,0.55], rects:[[0,2.7,0,3.0],[1.7,2.7,3.0,5.24]] },
-  { id:'vestidor', name:'Vestidor',             floor:'wood',  light:null,                     label:[0.95,4.1],  rects:[[0,1.7,3.0,5.24]] },
-  { id:'hab2',     name:'Habitación de Naya',   floor:'wood',  light:'light.habitacion_naya',  label:[3.8,2.2],   rects:[[2.7,4.88,0,3.0]] },
-  { id:'hab3',     name:'Zona de trabajo',      floor:'wood',  light:'light.zona_trabajo',     label:[5.5,1.5],   rects:[[4.88,7.0,0,3.2]] },
-  { id:'cocina',   name:'Cocina',               floor:'tile',  light:'light.cocina',           label:[8.6,1.3],   rects:[[7.0,9.86,0,3.2]] },
-  { id:'salon',    name:'Salón',                floor:'wood',  light:'light.salon',            label:[8.4,5.0],   rects:[[7.0,9.86,3.2,7.06],[6.1,7.0,4.19,7.06]] },
-  { id:'recibidor',name:'Recibidor',            floor:'wood',  light:'light.recibidor',        label:[5.55,6.3],  rects:[[4.98,6.1,4.19,7.06]] },
-  { id:'pasillo',  name:'Pasillo',              floor:'wood',  light:'light.pasillo',          label:[4.4,3.65],  rects:[[2.7,4.88,3.0,4.19],[4.88,7.0,3.2,4.19]] },
-  { id:'bano1',    name:'Baño 1',               floor:'tile',  light:'light.bano_1',           label:[4.0,4.95],  rects:[[2.7,4.98,4.19,5.84]] },
-  { id:'lavadero', name:'Lavadero',             floor:'tile2', light:null,                     label:[3.9,6.1],   rects:[[2.7,4.98,5.84,7.06]] },
-  { id:'bano2',    name:'Baño 2',               floor:'tile',  light:'light.bano_2',           label:[1.0,6.2],   rects:[[0,2.7,5.24,7.06]] },
-  { id:'terraza',  name:'Terraza',              floor:'pave',  light:'light.terraza',          label:[3.0,-3.2],  rects:[[-EXT,W+1.5,-6.5,-EXT],[W+EXT,W+1.5,-EXT,D+EXT]], outside:true },
+// Cada habitación del Dreame se asocia por su nombre (sin mayúsculas ni tildes, basta con que lo contenga).
+// Se usa la primera coincidencia, así que van primero las más específicas. ids:[n] = id de habitación del Dreame.
+const ROOM_CONFIG = [
+  { match:['naya'],                                  light:'light.habitacion_naya', floor:'wood' },
+  { match:['principal','suite','dormitorio'],        light:'light.dormitorio',      floor:'wood' },
+  { match:['vestidor'],                              light:null,                    floor:'wood' },
+  { match:['trabajo','estudio','despacho','oficina'],light:'light.zona_trabajo',    floor:'wood' },
+  { match:['cocina'],                                light:'light.cocina',          floor:'tile' },
+  { match:['salon','sala','estar','comedor'],        light:'light.salon',           floor:'wood' },
+  { match:['recibidor','entrada','hall'],            light:'light.recibidor',       floor:'wood' },
+  { match:['pasillo'],                               light:'light.pasillo',         floor:'wood' },
+  { match:['bano 2','bano pequeno','aseo'],          light:'light.bano_2',          floor:'tile' },
+  { match:['bano'],                                  light:'light.bano_1',          floor:'tile' },
+  { match:['lavadero','lavanderia','galeria'],       light:null,                    floor:'tile2' },
+  { match:['terraza'],                               light:'light.terraza',         floor:'pave' },
 ];
 
-// tap: 'toggle' (encender/apagar) o 'more-info' (abre el detalle de HA). Mantener pulsado = siempre detalle.
-// sub: texto secundario → 'attr:nombre_atributo' o el id de otra entidad (p. ej. un sensor de potencia)
+// room: habitación donde aparece al principio. Usa "✥ Colocar" para arrastrarlo a su sitio exacto.
+// tap: 'toggle' o 'more-info'. sub: 'attr:atributo' o id de otra entidad. h: altura de la etiqueta (m).
 const DEVICES = [
-  { name:'TV LG',          icon:'📺', entity:'media_player.lg_webos_tv',  pos:[8.45,6.85,1.55], tap:'more-info' },
-  { name:'Sonos Beam',     icon:'🔊', entity:'media_player.sonos_beam',   pos:[7.7,6.8,0.7],    tap:'more-info' },
-  { name:'Chromecast',     icon:'📡', entity:'media_player.chromecast',   pos:[9.3,6.8,0.7],    tap:'more-info' },
-  { name:'Termo Ariston',  icon:'♨️', entity:'water_heater.ariston',      pos:[4.6,6.75,1.8],   tap:'more-info', sub:'attr:current_temperature', unit:'°C' },
-  { name:'Cargador V2C',   icon:'🔌', entity:'switch.v2c_trydan_carga',   pos:[9.5,-0.6,1.4],   tap:'more-info', sub:'sensor.v2c_trydan_potencia_carga' },
-  { name:'Altavoz IKEA 1', icon:'🎵', entity:'media_player.ikea_1',       pos:[8.3,0.35,1.2],   tap:'more-info' },
-  { name:'Altavoz IKEA 2', icon:'🎵', entity:'media_player.ikea_2',       pos:[5.4,2.9,1.0],    tap:'more-info' },
+  { name:'TV LG',          icon:'📺', entity:'media_player.lg_webos_tv', room:'salon',    h:1.5, tap:'more-info' },
+  { name:'Sonos Beam',     icon:'🔊', entity:'media_player.sonos_beam',  room:'salon',    h:0.7, tap:'more-info' },
+  { name:'Chromecast',     icon:'📡', entity:'media_player.chromecast',  room:'salon',    h:0.7, tap:'more-info' },
+  { name:'Termo Ariston',  icon:'♨️', entity:'water_heater.ariston',     room:'lavadero', h:1.8, tap:'more-info', sub:'attr:current_temperature', unit:'°C' },
+  { name:'Cargador V2C',   icon:'🔌', entity:'switch.v2c_trydan_carga',  room:'cocina',   h:1.4, tap:'more-info', sub:'sensor.v2c_trydan_potencia_carga' },
+  { name:'Altavoz IKEA 1', icon:'🎵', entity:'media_player.ikea_1',      room:'cocina',   h:1.2, tap:'more-info' },
+  { name:'Altavoz IKEA 2', icon:'🎵', entity:'media_player.ikea_2',      room:'trabajo',  h:1.0, tap:'more-info' },
 ];
 
-// Muros: a/b = extremos del eje del muro [x,z]; gaps = huecos [desde, hasta, 'door'|'window'|'open']
-const WALLS = [
-  // --- exteriores ---
-  { a:[-EXT,-EXT/2], b:[W+EXT,-EXT/2], t:EXT, gaps:[[0.597,1.997,'door'],[3.508,4.708,'window'],[5.247,6.447,'window'],[7.934,9.134,'door']] },
-  { a:[-EXT,D+EXT/2], b:[W+EXT,D+EXT/2], t:EXT, gaps:[[5.25,6.15,'door']] },
-  { a:[-EXT/2,0], b:[-EXT/2,D], t:EXT },
-  { a:[W+EXT/2,0], b:[W+EXT/2,D], t:EXT, gaps:[[2.0,2.75,'window'],[2.8,3.6,'door'],[5.3,6.6,'door']] },
-  // --- tabiques ---
-  { a:[2.7,0],   b:[2.7,3.0] },                                   // hab1 | hab2
-  { a:[4.88,0],  b:[4.88,3.2] },                                  // hab2 | hab3
-  { a:[7.0,0],   b:[7.0,4.19] },                                  // hab3 + pasillo | cocina/salón
-  { a:[2.7,3.0], b:[4.88,3.0], gaps:[[4.0,4.8,'door']] },         // puerta hab2
-  { a:[4.88,3.2],b:[7.0,3.2],  gaps:[[5.0,5.8,'door']] },         // puerta hab3
-  { a:[2.7,3.0], b:[2.7,5.24], gaps:[[3.25,4.05,'door']] },       // puerta suite
-  { a:[2.7,5.24],b:[2.7,D] },                                     // baño2 | lavadero
-  { a:[0,5.24],  b:[2.7,5.24], gaps:[[1.85,2.6,'door']] },        // puerta baño 2
-  { a:[1.7,3.0], b:[1.7,5.24], gaps:[[3.6,4.6,'open']] },         // vestidor
-  { a:[2.7,4.19],b:[7.0,4.19], gaps:[[4.15,4.85,'door'],[5.2,6.0,'door']] }, // baño1 / pasillo-recibidor
-  { a:[2.7,5.84],b:[4.98,5.84] },                                 // baño1 | lavadero
-  { a:[4.98,4.19],b:[4.98,D],  gaps:[[6.1,6.9,'door']] },         // puerta lavadero
-];
-
-// Mobiliario: [x1,x2,z1,z2,alto,color,(y inicial)]
-const C = { bed:0xece8e0, wood:0x8b6b4a, ward:0xb09070, sofa:0x6d7a8a, white:0xf6f6f6, counter:0xdedede, black:0x151515, steel:0xb8bcc0 };
-const FURNITURE = [
-  [0.05,2.05,0.85,2.4,0.5,C.bed],[0,0.08,0.85,2.4,1.0,C.wood],[0.05,0.5,0.35,0.78,0.5,C.wood],[0.05,0.5,2.47,2.9,0.5,C.wood],
-  [0,0.6,3.05,5.2,2.2,C.ward],
-  [2.85,3.75,0.1,2.0,0.45,C.bed],[2.8,4.0,2.4,2.95,0.75,C.wood],
-  [6.05,6.95,0.1,2.0,0.45,C.bed],[5.0,6.0,2.6,3.15,0.75,C.wood],
-  [7.05,7.7,0,0.65,1.85,C.steel],[7.7,9.86,0,0.6,0.9,C.counter],[9.26,9.86,0.6,2.6,0.9,C.counter],[7.3,8.1,1.8,2.9,0.75,C.wood],
-  [8.1,9.5,3.9,4.45,0.8,C.sofa],[7.1,7.65,5.0,6.3,0.8,C.sofa],[8.3,9.0,5.4,6.0,0.4,C.wood],[7.3,9.5,6.7,7.04,0.5,C.wood],[7.9,9.0,6.95,7.0,0.65,C.black,0.6],
-  [5.02,5.35,4.3,5.6,0.9,C.ward],
-  [2.75,3.45,4.25,5.8,0.55,C.white],[3.6,4.0,5.35,5.8,0.45,C.white],[4.3,4.92,5.35,5.8,0.85,C.white],
-  [2.05,2.65,6.4,7.0,0.08,C.white],[1.1,1.5,6.55,7.0,0.45,C.white],[1.1,1.7,5.3,5.7,0.85,C.white],
-  [2.75,3.35,6.0,6.55,0.85,C.white],[2.75,3.35,6.55,7.02,0.85,C.counter],
-];
+// Posiciones fijas de dispositivos en coordenadas del robot (mm). Pega aquí lo que copia "📋 Copiar posiciones".
+const DEVICE_POS = {};
 
 /* =====================================================================
    CONEXIÓN CON HOME ASSISTANT
    1) Dentro del dashboard (iframe en /local/...) usa la sesión de HA.
    2) Alternativa: ?token=TOKEN_LARGA_DURACION → WebSocket propio.
-   3) Fuera de HA → modo demo.
+   3) Fuera de HA → modo demo (mapa Dreame simulado).
    ===================================================================== */
-const params = new URLSearchParams(location.search);
 if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
 
 function haEl(){ try { return window.parent !== window ? window.parent.document.querySelector('home-assistant') : null; } catch(e){ return null; } }
@@ -167,34 +180,25 @@ function connectWS(token){
       wsReady = true; wsStatesReq = wsId;
       wsSend({ type:'get_states' }); wsSend({ type:'subscribe_events', event_type:'state_changed' });
     }
-    else if (m.type === 'result' && m.id === wsStatesReq && m.success){ m.result.forEach(s => wsStates[s.entity_id] = s); refresh(); }
-    else if (m.type === 'event'){ const d = m.event.data; if (d.new_state) wsStates[d.entity_id] = d.new_state; else delete wsStates[d.entity_id]; refresh(); }
+    else if (m.type === 'result' && m.id === wsStatesReq && m.success){ m.result.forEach(s => wsStates[s.entity_id] = s); scheduleRefresh(); }
+    else if (m.type === 'event'){ const d = m.event.data; if (d.new_state) wsStates[d.entity_id] = d.new_state; else delete wsStates[d.entity_id]; scheduleRefresh(); }
   };
   ws.onclose = () => { wsReady = false; setTimeout(() => connectWS(token), 5000); };
 }
 function wsSend(msg){ msg.id = wsId++; ws.send(JSON.stringify(msg)); }
-if (!parentHass() && params.get('token')) connectWS(params.get('token'));
+const useToken = !parentHass() && params.get('token');
+if (useToken) connectWS(params.get('token'));
 
 function mode(){ return parentHass() ? 'hass' : (wsReady ? 'ws' : 'demo'); }
 
-// Estados de demostración
 const DEMO = {};
-[...ROOMS.map(r => r.light), ...DEVICES.map(d => d.entity), ...DEVICES.map(d => d.sub)].forEach(id => {
-  if (id && id.includes('.') && !id.startsWith('attr:')) DEMO[id] = { state:'off', attributes:{} };
-});
-DEMO['light.salon'] = { state:'on', attributes:{} };
-DEMO['media_player.lg_webos_tv'] = { state:'on', attributes:{} };
-DEMO['water_heater.ariston'] = { state:'eco', attributes:{ current_temperature:52 } };
-DEMO['sensor.v2c_trydan_potencia_carga'] = { state:'0', attributes:{ unit_of_measurement:'kW' } };
-
-function getState(id){
-  if (!id) return null;
+function allStates(){
   const m = mode();
-  if (m === 'hass') return parentHass().states[id] || null;
-  if (m === 'ws') return wsStates[id] || null;
-  return DEMO[id] || null;
+  return m === 'hass' ? parentHass().states : m === 'ws' ? wsStates : DEMO;
 }
-const OFF = ['off','unavailable','unknown','standby','idle','closed','not_home','none'];
+function getState(id){ return id ? allStates()[id] || null : null; }
+
+const OFF = ['off','unavailable','unknown','standby','idle','closed','not_home','none','docked'];
 function isOn(s){
   if (!s) return false;
   const n = parseFloat(s.state);
@@ -203,8 +207,16 @@ function isOn(s){
 }
 const ES = { on:'Encendido', off:'Apagado', playing:'Reproduciendo', paused:'En pausa', idle:'Inactivo', standby:'En espera',
   unavailable:'No disponible', unknown:'Desconocido', heating:'Calentando', eco:'Eco', electric:'Eléctrico',
-  heat_pump:'Bomba de calor', performance:'Rendimiento', charging:'Cargando', buffering:'Cargando…' };
+  heat_pump:'Bomba de calor', performance:'Rendimiento', charging:'Cargando', buffering:'Cargando…',
+  cleaning:'Limpiando', docked:'En la base', returning:'Volviendo a la base', error:'Error' };
 const tr = s => ES[s] || s;
+
+function callService(domain, service, data){
+  const m = mode();
+  if (m === 'hass') return parentHass().callService(domain, service, data);
+  if (m === 'ws') return wsSend({ type:'call_service', domain, service, service_data:data });
+  demoService(domain, service, data);
+}
 
 const TOGGLE_DOMAINS = ['light','switch','fan','input_boolean','media_player'];
 function action(entity, kind, label){
@@ -213,21 +225,250 @@ function action(entity, kind, label){
   if (kind === 'toggle' && !TOGGLE_DOMAINS.includes(domain)) kind = 'more-info';
   const m = mode();
   if (kind === 'more-info'){
-    if (m === 'hass'){
-      haEl().dispatchEvent(new CustomEvent('hass-more-info', { bubbles:true, composed:true, detail:{ entityId:entity } }));
-    } else {
+    if (m === 'hass') haEl().dispatchEvent(new CustomEvent('hass-more-info', { bubbles:true, composed:true, detail:{ entityId:entity } }));
+    else {
       const s = getState(entity);
       toast(`${label}: ${s ? tr(s.state) : 'no encontrado'}` + (m === 'demo' ? ' · (demo: en HA se abriría el detalle)' : ''));
     }
     return;
   }
-  if (m === 'hass') parentHass().callService(domain, 'toggle', { entity_id:entity });
-  else if (m === 'ws') wsSend({ type:'call_service', domain, service:'toggle', service_data:{ entity_id:entity } });
-  else {
-    const s = DEMO[entity] || (DEMO[entity] = { state:'off', attributes:{} });
-    s.state = isOn(s) ? 'off' : 'on';
-    refresh();
+  callService(domain, 'toggle', { entity_id:entity });
+}
+
+/* =====================================================================
+   ENTIDADES DREAME (autodetección)
+   ===================================================================== */
+const ENT = { cam:null, vac:null, bat:null };
+function detectEntities(){
+  const st = allStates(), ids = Object.keys(st);
+  const obj = id => id.split('.')[1];
+  const isMapCam = id => id.startsWith('camera.') && st[id].attributes && st[id].attributes.calibration_points;
+  ENT.vac = CONFIG.vacuum;
+  ENT.cam = CONFIG.mapCamera;
+  if (!ENT.cam){
+    if (ENT.vac && isMapCam(`camera.${obj(ENT.vac)}_map`)) ENT.cam = `camera.${obj(ENT.vac)}_map`;
+    else {
+      const cams = ids.filter(isMapCam).sort((a, b) => score(b) - score(a));
+      function score(id){ return (id.endsWith('_map') ? 2 : 0) + (id.includes('saved') ? -3 : 0) + (st[id].attributes.vacuum_position ? 1 : 0); }
+      ENT.cam = cams[0] || null;
+    }
   }
+  if (!ENT.vac){
+    const guess = ENT.cam ? 'vacuum.' + obj(ENT.cam).replace(/_map$/, '') : null;
+    ENT.vac = guess && st[guess] ? guess : (ids.find(i => i.startsWith('vacuum.')) || null);
+  }
+  ENT.bat = CONFIG.battery;
+  if (!ENT.bat && ENT.vac){
+    const o = obj(ENT.vac);
+    ENT.bat = [`sensor.${o}_battery_level`, `sensor.${o}_battery`].find(i => st[i]) ||
+      ids.find(i => i.startsWith(`sensor.${o}`) && st[i].attributes && st[i].attributes.device_class === 'battery') || null;
+  }
+}
+
+/* =====================================================================
+   UTILIDADES DE MAPA
+   Coordenadas: robot = mm (las del Dreame); imagen = píxeles; mundo 3D = metros
+   con X = x_robot/1000 y Z = −y_robot/1000.
+   ===================================================================== */
+const ap = (A, x, y) => [A[0]*x + A[1]*y + A[2], A[3]*x + A[4]*y + A[5]];
+function det3(m){
+  return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+}
+function solve3(M, v){ const D = det3(M); return [0,1,2].map(c => det3(M.map((r, i) => r.map((x, j) => j === c ? v[i] : x))) / D); }
+function solveAffine(cal){   // robot(mm) → imagen(px) a partir de los 3 calibration_points
+  const P = cal.slice(0, 3).map(p => [+p.vacuum.x, +p.vacuum.y, +p.map.x, +p.map.y]);
+  const M = P.map(p => [p[0], p[1], 1]);
+  return [...solve3(M, P.map(p => p[2])), ...solve3(M, P.map(p => p[3]))];
+}
+function invertAffine([a, b, c, d, e, f]){ const k = a*e - b*d; return [e/k, -b/k, (b*f - c*e)/k, -d/k, a/k, (c*d - a*f)/k]; }
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+function parseRooms(attr){
+  const out = [], seen = new Set();
+  (function visit(o, key){
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)){ o.forEach(x => visit(x)); return; }
+    const box = 'x0' in o && 'y0' in o && 'x1' in o && 'y1' in o;
+    if (box || ('name' in o && 'x' in o && 'y' in o)){
+      const id = o.room_id ?? o.segment_id ?? o.id ?? (isNaN(+key) ? null : +key);
+      if (id == null || seen.has(id)) return;
+      seen.add(id);
+      const r = { id:+id, name:o.name || `Habitación ${id}` };
+      if (box) Object.assign(r, { x0:+o.x0, y0:+o.y0, x1:+o.x1, y1:+o.y1 });
+      r.cx = o.x != null ? +o.x : (r.x0 + r.x1) / 2;
+      r.cy = o.y != null ? +o.y : (r.y0 + r.y1) / 2;
+      out.push(r);
+      return;
+    }
+    for (const k in o) visit(o[k], k);
+  })(attr);
+  return out;
+}
+
+function loadImage(url){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('No se pudo descargar la imagen del mapa'));
+    img.src = url;
+  });
+}
+const withBust = url => url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
+
+/* =====================================================================
+   ANÁLISIS DEL MAPA DREAME → paredes, habitaciones y textura
+   ===================================================================== */
+const FLOOR = { wood:[201,164,124], tile:[216,220,223], tile2:[205,213,207], pave:[156,151,143] };
+const NEUTRAL = [196,190,180], WALLTOP = [232,228,220];
+const WARM = [255,190,100], BLUE = [79,195,247];
+
+function analyzeMap(img, a){
+  const w = img.naturalWidth, h = img.naturalHeight, N = w * h;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently:true });
+  ctx.drawImage(img, 0, 0);
+  const src = ctx.getImageData(0, 0, w, h).data;
+  const aff = solveAffine(a.calibration_points), inv = invertAffine(aff);
+  const pxPerM = Math.hypot(aff[0], aff[3]) * 1000;
+  const toWorld = (px, py) => { const [x, y] = ap(inv, px, py); return [x / 1000, -y / 1000]; };
+
+  // 1) Clasificar píxeles: 0 fuera, 1 suelo, 2 pared
+  const c0 = [src[0], src[1], src[2], src[3]], opaqueBg = c0[3] > 40;
+  const cls = new Uint8Array(N), wd = CONFIG.wallDetect;
+  for (let i = 0, p = 0; i < N; i++, p += 4){
+    const r = src[p], g = src[p+1], b = src[p+2];
+    if (src[p+3] < 40) continue;
+    if (opaqueBg && Math.abs(r-c0[0]) + Math.abs(g-c0[1]) + Math.abs(b-c0[2]) < 12) continue;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b), lum = (r*299 + g*587 + b*114) / 1000;
+    cls[i] = sat <= wd.maxSat && lum <= wd.maxLum ? 2 : 1;
+  }
+  // los iconos del robot y de la base no son paredes
+  const clearDisc = (pos, rM) => {
+    if (!pos || pos.x == null) return;
+    const [cx, cy] = ap(aff, +pos.x, +pos.y), rr = rM * pxPerM;
+    for (let y = Math.max(0, Math.floor(cy - rr)); y <= Math.min(h - 1, cy + rr); y++)
+      for (let x = Math.max(0, Math.floor(cx - rr)); x <= Math.min(w - 1, cx + rr); x++)
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= rr * rr && cls[y*w + x] === 2) cls[y*w + x] = 1;
+  };
+  clearDisc(a.vacuum_position, 0.24);
+  clearDisc(a.charger_position, 0.16);
+
+  // 2) Habitaciones: relleno por color desde el centro de cada una
+  const rooms = parseRooms(a.rooms);
+  const label = new Int16Array(N), stack = new Int32Array(N);
+  rooms.forEach((r, k) => {
+    let bx0 = 0, by0 = 0, bx1 = w - 1, by1 = h - 1;
+    if (r.x0 != null){
+      const pts = [[r.x0,r.y0],[r.x1,r.y0],[r.x0,r.y1],[r.x1,r.y1]].map(([x, y]) => ap(aff, x, y));
+      const m = 0.35 * pxPerM;
+      bx0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) - m)); bx1 = Math.min(w - 1, Math.ceil(Math.max(...pts.map(p => p[0])) + m));
+      by0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) - m)); by1 = Math.min(h - 1, Math.ceil(Math.max(...pts.map(p => p[1])) + m));
+    }
+    let [sx, sy] = ap(aff, r.cx, r.cy).map(Math.round), seed = -1;
+    const ok = (x, y, strict) => {
+      if (x < bx0 || y < by0 || x > bx1 || y > by1) return false;
+      const i = y*w + x; if (cls[i] !== 1 || label[i]) return false;
+      if (!strict) return true;
+      const p = i*4; return Math.max(src[p], src[p+1], src[p+2]) - Math.min(src[p], src[p+1], src[p+2]) > wd.maxSat;
+    };
+    const maxR = Math.round(0.8 * pxPerM);
+    for (const strict of [true, false]){
+      for (let rad = 0; rad <= maxR && seed < 0; rad++)
+        for (let dy = -rad; dy <= rad && seed < 0; dy++)
+          for (let dx = -rad; dx <= rad; dx++){
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+            if (ok(sx + dx, sy + dy, strict)){ seed = (sy + dy)*w + sx + dx; break; }
+          }
+      if (seed >= 0) break;
+    }
+    if (seed < 0) return;
+    const sp = seed*4, sc = [src[sp], src[sp+1], src[sp+2]];
+    let top = 0; stack[top++] = seed; label[seed] = k + 1;
+    while (top){
+      const i = stack[--top], x = i % w, y = (i - x) / w;
+      for (const j of [x > bx0 ? i-1 : -1, x < bx1 ? i+1 : -1, y > by0 ? i-w : -1, y < by1 ? i+w : -1]){
+        if (j < 0 || label[j] || cls[j] !== 1) continue;
+        const q = j*4;
+        if (Math.abs(src[q]-sc[0]) + Math.abs(src[q+1]-sc[1]) + Math.abs(src[q+2]-sc[2]) > 36) continue;
+        label[j] = k + 1; stack[top++] = j;
+      }
+    }
+  });
+  // suelo sin asignar (iconos, recorrido, bordes suavizados) → habitación más cercana
+  { let q = 0, qe = 0; const queue = stack;
+    for (let i = 0; i < N; i++) if (label[i]) queue[qe++] = i;
+    while (q < qe){
+      const i = queue[q++], x = i % w;
+      for (const j of [x > 0 ? i-1 : -1, x < w-1 ? i+1 : -1, i-w, i+w]){
+        if (j < 0 || j >= N || label[j] || cls[j] !== 1) continue;
+        label[j] = label[i]; queue[qe++] = j;
+      }
+    }
+  }
+  // centroides, listas de píxeles
+  const cnt = new Uint32Array(rooms.length), sxs = new Float64Array(rooms.length), sys = new Float64Array(rooms.length);
+  for (let i = 0; i < N; i++){ const k = label[i]; if (k){ cnt[k-1]++; sxs[k-1] += i % w; sys[k-1] += (i / w) | 0; } }
+  rooms.forEach((r, k) => {
+    r.pix = new Uint32Array(cnt[k]);
+    r.area = cnt[k] / (pxPerM * pxPerM);
+    if (cnt[k]) [r.X, r.Z] = toWorld(sxs[k] / cnt[k], sys[k] / cnt[k]);
+    else [r.X, r.Z] = toWorld(...ap(aff, r.cx, r.cy));
+    const cfg = ROOM_CONFIG.find(c => (c.ids || []).includes(r.id)) || ROOM_CONFIG.find(c => c.match.some(m => norm(r.name).includes(m)));
+    r.light = cfg ? cfg.light : null;
+    r.floor = cfg ? cfg.floor : 'wood';
+  });
+  { const fill = new Uint32Array(rooms.length); for (let i = 0; i < N; i++){ const k = label[i]; if (k) rooms[k-1].pix[fill[k-1]++] = i; } }
+
+  // 3) Sombreado junto a las paredes y veta de suelo
+  const rB = Math.max(2, Math.round(0.14 * pxPerM));
+  const tmp = new Float32Array(N), blur = new Float32Array(N);
+  for (let y = 0; y < h; y++){ let s = 0; const o = y*w;
+    for (let x = -rB; x < w; x++){ if (x + rB < w) s += cls[o + x + rB] === 2; if (x - rB - 1 >= 0) s -= cls[o + x - rB - 1] === 2; if (x >= 0) tmp[o + x] = s; } }
+  for (let x = 0; x < w; x++){ let s = 0;
+    for (let y = -rB; y < h; y++){ if (y + rB < h) s += tmp[(y + rB)*w + x]; if (y - rB - 1 >= 0) s -= tmp[(y - rB - 1)*w + x]; if (y >= 0) blur[y*w + x] = s; } }
+  const area = (2*rB + 1) ** 2, shade = new Uint8Array(N), pat = new Int8Array(N);
+  const plank = Math.max(3, Math.round(0.19 * pxPerM)), plankL = Math.round(1.2 * pxPerM), tileS = Math.max(4, Math.round(0.6 * pxPerM));
+  const hash = (a, b) => { let t = (a * 374761393 + b * 668265263) | 0; t = (t ^ (t >>> 13)) * 1274126177; return ((t ^ (t >>> 16)) & 255) / 255; };
+  for (let i = 0; i < N; i++){
+    shade[i] = Math.round(255 * (1 - 0.42 * Math.min(1, 2.4 * blur[i] / area)));
+    const x = i % w, y = (i / w) | 0, row = (y / plank) | 0;
+    const seg = ((x + hash(row, 7) * plankL) / plankL) | 0;
+    let v = (hash(row, seg) - 0.5) * 16 + (Math.random() - 0.5) * 5;
+    if (y % plank === 0) v -= 14;
+    pat[i] = v;
+  }
+  const grid = new Uint8Array(N);
+  for (let i = 0; i < N; i++){ const x = i % w, y = (i / w) | 0; grid[i] = (x % tileS === 0 || y % tileS === 0) ? 1 : 0; }
+
+  // 4) Paredes → celdas de 5 cm → cajas (fusión de tramos)
+  const cs = Math.max(1, Math.round(pxPerM * 0.05)), gw = Math.ceil(w / cs), gh = Math.ceil(h / cs);
+  const cell = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++){
+    let n = 0, t = 0;
+    for (let y = gy*cs; y < Math.min(h, gy*cs + cs); y++) for (let x = gx*cs; x < Math.min(w, gx*cs + cs); x++){ t++; n += cls[y*w + x] === 2; }
+    cell[gy*gw + gx] = n >= 0.4 * t;
+  }
+  const boxes = []; let open = new Map();
+  for (let gy = 0; gy <= gh; gy++){
+    const runs = new Map();
+    if (gy < gh) for (let gx = 0; gx < gw; ){
+      if (!cell[gy*gw + gx]){ gx++; continue; }
+      const s = gx; while (gx < gw && cell[gy*gw + gx]) gx++;
+      runs.set(s + ',' + gx, [s, gx]);
+    }
+    const next = new Map();
+    for (const [k, b] of open){ if (runs.has(k)){ b.y1 = gy + 1; next.set(k, b); runs.delete(k); } else boxes.push(b); }
+    for (const [k, [s, e]] of runs) next.set(k, { x0:s, x1:e, y0:gy, y1:gy + 1 });
+    open = next;
+  }
+
+  // extensión del mapa (suelo + paredes) en el mundo
+  let mnx = w, mny = h, mxx = 0, mxy = 0;
+  for (let i = 0; i < N; i++) if (cls[i]){ const x = i % w, y = (i / w) | 0; if (x < mnx) mnx = x; if (x > mxx) mxx = x; if (y < mny) mny = y; if (y > mxy) mxy = y; }
+  const corners = [[mnx,mny],[mxx,mny],[mnx,mxy],[mxx,mxy]].map(([x, y]) => toWorld(x, y));
+  const bounds = { x0:Math.min(...corners.map(c => c[0])), x1:Math.max(...corners.map(c => c[0])), z0:Math.min(...corners.map(c => c[1])), z1:Math.max(...corners.map(c => c[1])) };
+
+  return { w, h, aff, inv, pxPerM, toWorld, cls, label, rooms, shade, pat, grid, boxes, cs, bounds, img, srcCanvas:cv };
 }
 
 /* =====================================================================
@@ -235,7 +476,7 @@ function action(entity, kind, label){
    ===================================================================== */
 const app = document.getElementById('app');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
 const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
@@ -249,147 +490,309 @@ app.appendChild(labelR.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.48;
-controls.minDistance = 4;
-controls.maxDistance = 40;
+controls.minDistance = 2;
+controls.maxDistance = 60;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3a3a, 1.15));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-sun.position.set(7, 15, 9);
+const sun = new THREE.DirectionalLight(0xffffff, 1.45);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left:-13, right:13, top:13, bottom:-13 });
 sun.shadow.bias = -0.0005;
-scene.add(sun);
+scene.add(sun, sun.target);
 
-const house = new THREE.Group();
-house.position.set(-W / 2, 0, -D / 2);
-scene.add(house);
-
-// suelo general
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color:0x2b322b, roughness:1 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -0.07; ground.receiveShadow = true;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color:0x2b322b, roughness:1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = true;
 scene.add(ground);
 
-const FLOOR = { wood:0xc9a47c, tile:0xd8dcdf, tile2:0xcdd5cf, pave:0x9c978f };
-const wallMat  = new THREE.MeshStandardMaterial({ color:0xf1ede6, roughness:0.9 });
-const glassMat = new THREE.MeshStandardMaterial({ color:0x8fcfff, transparent:true, opacity:0.35, roughness:0.1 });
+const wallMat = new THREE.MeshStandardMaterial({ color:0xf1ede6, roughness:0.9 });
+const mapGroup = new THREE.Group(); scene.add(mapGroup);
+let MAP = null, floorTex = null, dreameTex = null, texCanvas = null, texCtx = null, texData = null;
+let wallMesh = null, lowWalls = false, texMode = params.get('map') === 'dreame' ? 'dreame' : 'clean';
 
-function box(x1, x2, z1, z2, h, color, y0 = 0, parent = house, mat){
-  const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, h, z2 - z1), mat || new THREE.MeshStandardMaterial({ color, roughness:0.8 }));
-  m.position.set((x1 + x2) / 2, y0 + h / 2, (z1 + z2) / 2);
-  m.castShadow = m.receiveShadow = true;
-  parent.add(m);
-  return m;
+// robot y base
+const robot = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.09, 40), new THREE.MeshStandardMaterial({ color:0xf4f4f4, roughness:0.35 }));
+  body.position.y = 0.055; body.castShadow = true;
+  const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 24), new THREE.MeshStandardMaterial({ color:0x222428 }));
+  lidar.position.set(-0.04, 0.115, 0);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.2), new THREE.MeshStandardMaterial({ color:0x4fc3f7, emissive:0x1a6f99 }));
+  nose.position.set(0.145, 0.1, 0);
+  robot.add(body, lidar, nose);
+  robot.visible = false;
+  scene.add(robot);
 }
+const charger = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.26), new THREE.MeshStandardMaterial({ color:0x2a2d31, roughness:0.5 }));
+charger.position.y = 0.06; charger.castShadow = true; charger.visible = false; scene.add(charger);
+const robotTarget = new THREE.Vector3(); let robotAngle = 0;
 
-// --- suelos de habitaciones + etiquetas ---
-for (const r of ROOMS){
-  r.mat = new THREE.MeshStandardMaterial({ color:FLOOR[r.floor], roughness:0.85 });
-  for (const [x1, x2, z1, z2] of r.rects) {
-    const m = box(x1, x2, z1, z2, 0.04, 0, r.outside ? -0.06 : 0, house, r.mat);
-    m.castShadow = false;
+function buildScene(){
+  mapGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  mapGroup.clear();
+  if (floorTex) floorTex.dispose();
+  if (dreameTex) dreameTex.dispose();
+  const M = MAP;
+
+  // suelo texturizado: cuadrilátero con las esquinas de la imagen
+  texCanvas = document.createElement('canvas'); texCanvas.width = M.w; texCanvas.height = M.h;
+  texCtx = texCanvas.getContext('2d'); texData = texCtx.createImageData(M.w, M.h);
+  floorTex = new THREE.CanvasTexture(texCanvas);
+  dreameTex = new THREE.CanvasTexture(M.srcCanvas);
+  for (const t of [floorTex, dreameTex]){ t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+  const c = [[0,0],[M.w,0],[0,M.h],[M.w,M.h]].map(([x, y]) => M.toWorld(x, y));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(c.flatMap(([x, z]) => [x, 0.004, z]), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0,1,0, 0,1,0, 0,1,0, 0,1,0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0,1, 1,1, 0,0, 1,0], 2));
+  const cross = (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]) - (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]);
+  g.setIndex(cross > 0 ? [0,1,2, 2,1,3] : [0,2,1, 2,3,1]);
+  const floor = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map:texMode === 'dreame' ? dreameTex : floorTex, alphaTest:0.5, roughness:0.85 }));
+  floor.receiveShadow = true; floor.name = 'floor';
+  mapGroup.add(floor);
+
+  // paredes
+  const bx = M.boxes, cs = M.cs;
+  wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMat, Math.max(1, bx.length));
+  wallMesh.count = bx.length; wallMesh.castShadow = wallMesh.receiveShadow = true;
+  const ex = [M.inv[0] / 1000, -M.inv[3] / 1000], ey = [M.inv[1] / 1000, -M.inv[4] / 1000];   // mundo por píxel
+  const ang = Math.atan2(-ex[1], ex[0]), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+  const m4 = new THREE.Matrix4(), H = CONFIG.wallHeight;
+  bx.forEach((b, i) => {
+    const px = (b.x0 + b.x1) / 2 * cs, py = (b.y0 + b.y1) / 2 * cs, [X, Z] = M.toWorld(px, py);
+    const sx = Math.hypot(...ex) * (b.x1 - b.x0) * cs, sz = Math.hypot(...ey) * (b.y1 - b.y0) * cs;
+    m4.compose(new THREE.Vector3(X, H / 2, Z), q, new THREE.Vector3(sx, H, sz));
+    wallMesh.setMatrixAt(i, m4);
+  });
+  wallMesh.scale.y = lowWalls ? CONFIG.wallLow / H : 1;
+  mapGroup.add(wallMesh);
+
+  // etiquetas de habitaciones
+  for (const r of M.rooms){
+    if (!r.pix.length) continue;
+    const el = document.createElement('div');
+    el.className = 'room' + (r.light ? '' : ' nolight');
+    el.innerHTML = `<span class="t"></span>`;
+    el.querySelector('.t').textContent = r.name;
+    r.el = el;
+    bindPress(el, () => roomTap(r), () => roomHold(r));
+    const obj = new CSS2DObject(el);
+    obj.position.set(r.X, 0.15, r.Z);
+    mapGroup.add(obj);
   }
-  const el = document.createElement('div');
-  el.className = 'room' + (r.light ? '' : ' nolight');
-  el.textContent = r.name;
-  r.el = el;
-  if (r.light) bindPress(el, () => action(r.light, 'toggle', r.name), () => action(r.light, 'more-info', r.name));
-  const obj = new CSS2DObject(el);
-  obj.position.set(r.label[0], 0.15, r.label[1]);
-  house.add(obj);
+
+  // luz y sombras ajustadas al tamaño del mapa
+  const b = M.bounds, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, size = Math.max(b.x1 - b.x0, b.z1 - b.z0, 4);
+  sun.target.position.set(cx, 0, cz);
+  sun.position.set(cx + size * 0.6, size * 1.4, cz + size * 0.8);
+  Object.assign(sun.shadow.camera, { left:-size, right:size, top:size, bottom:-size, near:0.5, far:size * 4 });
+  sun.shadow.camera.updateProjectionMatrix();
+
+  placeDevices();
+  paintTexture(true);
 }
 
-// --- muros (se reconstruyen al cambiar la altura) ---
-const wallGroup = new THREE.Group();
-house.add(wallGroup);
-function buildWalls(h){
-  wallGroup.children.forEach(c => c.geometry.dispose());
-  wallGroup.clear();
-  for (const w of WALLS){
-    const t = w.t || INT;
-    const horiz = w.a[1] === w.b[1];
-    const s = horiz ? Math.min(w.a[0], w.b[0]) : Math.min(w.a[1], w.b[1]);
-    const e = horiz ? Math.max(w.a[0], w.b[0]) : Math.max(w.a[1], w.b[1]);
-    const fixed = horiz ? w.a[1] : w.a[0];
-    const seg = (a, b, y0, y1, mat = wallMat, th = t) => {
-      if (b - a < 0.001 || y1 - y0 < 0.001) return;
-      if (horiz) box(a, b, fixed - th / 2, fixed + th / 2, y1 - y0, 0, y0, wallGroup, mat);
-      else       box(fixed - th / 2, fixed + th / 2, a, b, y1 - y0, 0, y0, wallGroup, mat);
-    };
-    let cur = s;
-    for (const [g0, g1, type] of (w.gaps || []).slice().sort((p, q) => p[0] - q[0])){
-      seg(cur, g0, 0, h);
-      if (type === 'window'){
-        seg(g0, g1, 0, Math.min(0.9, h));
-        if (h > 0.9) seg(g0, g1, 0.9, Math.min(2.1, h), glassMat, 0.03);
-        if (h > 2.1) seg(g0, g1, 2.1, h);
-      } else if (type === 'door'){
-        if (h > 2.1) seg(g0, g1, 2.1, h);
-      }
-      cur = g1;
-    }
-    seg(cur, e, 0, h);
+// Repinta la textura "limpia" (suelo por habitación + luces + selección)
+let paintKey = '';
+function paintTexture(force){
+  if (!MAP) return;
+  const cols = MAP.rooms.map(r => {
+    let c = FLOOR[r.floor] || FLOOR.wood;
+    const lit = r.light && isOn(getState(r.light)), sel = selected.has(r.id);
+    if (lit) c = c.map((v, i) => v + (WARM[i] - v) * 0.42);
+    if (sel) c = c.map((v, i) => v + (BLUE[i] - v) * 0.5);
+    return c.map(Math.round);
+  });
+  const key = cols.join('|');
+  if (!force && key === paintKey) return;
+  paintKey = key;
+  const { cls, label, shade, pat, grid, rooms } = MAP, d = texData.data, N = MAP.w * MAP.h;
+  for (let i = 0, p = 0; i < N; i++, p += 4){
+    const t = cls[i];
+    if (!t){ d[p+3] = 0; continue; }
+    d[p+3] = 255;
+    if (t === 2){ d[p] = WALLTOP[0]; d[p+1] = WALLTOP[1]; d[p+2] = WALLTOP[2]; continue; }
+    const k = label[i], c = k ? cols[k-1] : NEUTRAL, fl = k ? rooms[k-1].floor : 'none', s = shade[i] / 255;
+    const v = fl === 'wood' ? pat[i] : fl === 'none' ? pat[i] * 0.2 : (grid[i] ? -18 : pat[i] * 0.15);
+    d[p] = c[0] * s + v; d[p+1] = c[1] * s + v; d[p+2] = c[2] * s + v;
   }
-}
-let lowWalls = false;
-buildWalls(H);
-
-// --- mobiliario ---
-for (const [x1, x2, z1, z2, h, c, y0] of FURNITURE) box(x1, x2, z1, z2, h, c, y0 || 0);
-// termo Ariston (cilindro en el lavadero)
-const termo = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 1.25, 24), new THREE.MeshStandardMaterial({ color:0xfafafa, roughness:0.4 }));
-termo.position.set(4.6, 0.3 + 0.625, 6.75); termo.castShadow = true; house.add(termo);
-// cargador V2C en la fachada
-box(9.35, 9.65, -0.33, -0.25, 0.4, 0x222222, 1.0);
-
-// --- coche en la plaza de la terraza ---
-const car = new THREE.Group();
-box(-2.15, 2.15, -0.9, 0.9, 0.7, 0xdedede, 0.15, car);
-box(-1.0, 1.0, -0.8, 0.8, 0.5, 0x2f3a45, 0.85, car);
-[[-1.4,-0.92],[1.4,-0.92],[-1.4,0.92],[1.4,0.92]].forEach(([x, z]) => {
-  const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 18), new THREE.MeshStandardMaterial({ color:0x111111 }));
-  wh.rotation.x = Math.PI / 2; wh.position.set(x, 0.32, z); car.add(wh);
-});
-car.position.set(8.4, -0.06, -2.7); car.rotation.y = 0.15;
-house.add(car);
-// línea de la plaza de aparcamiento
-const pk = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
-  [[-2.7,-1.4],[2.7,-1.4],[2.7,1.4],[-2.7,1.4]].map(([x, z]) => new THREE.Vector3(x, 0, z))),
-  new THREE.LineDashedMaterial({ color:0xffffff, dashSize:0.25, gapSize:0.18 }));
-pk.computeLineDistances(); pk.position.set(8.4, 0.0, -2.7); pk.rotation.y = 0.15; house.add(pk);
-
-// --- jardinera lateral ---
-box(W + 1.5, W + 2.3, 0.3, D + 0.2, 0.3, 0x5b3d2a, -0.06);
-for (let z = 0.8; z < D; z += 0.9){
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.32 + Math.random() * 0.12, 12, 10),
-    new THREE.MeshStandardMaterial({ color: z % 1.8 < 0.9 ? 0x3f8f3a : 0xb8322c, roughness:1 }));
-  b.position.set(W + 1.9, 0.45, z); b.castShadow = true; house.add(b);
+  texCtx.putImageData(texData, 0, 0);
+  floorTex.needsUpdate = true;
 }
 
-// --- dispositivos ---
+/* =====================================================================
+   CARGA / ACTUALIZACIÓN DEL MAPA
+   ===================================================================== */
+let mapKey = '', mapLoading = false, lastFetch = 0, firstFit = true;
+async function syncMap(){
+  if (mapLoading) return;
+  if (!ENT.cam || !getState(ENT.cam)) detectEntities();
+  const cam = getState(ENT.cam);
+  if (!cam){
+    showMsg(mode() === 'demo' ? 'Preparando mapa de demostración…' :
+      '<div><b>No encuentro el mapa del robot Dreame.</b><br>Instala la integración <b>Dreame Vacuum</b> (HACS) y comprueba que la entidad <code>camera.…_map</code> está activa,<br>o indica la entidad en la URL: <code>?camera=camera.tu_robot_map</code></div>');
+    return;
+  }
+  const a = cam.attributes;
+  if (!a.calibration_points || !a.entity_picture){ showMsg('El mapa del Dreame aún no tiene datos (calibration_points). Espera a que el robot suba el mapa.'); return; }
+  const key = JSON.stringify([a.calibration_points, parseRooms(a.rooms).map(r => [r.id, r.name, r.x0, r.y0, r.x1, r.y1]), a.map_id, a.map_index]);
+  const vs = getState(ENT.vac), cleaning = vs && ['cleaning','returning'].includes(vs.state);
+  const every = (cleaning ? CONFIG.imageRefresh.cleaning : CONFIG.imageRefresh.idle) * 1000;
+  const now = Date.now();
+  const full = key !== mapKey || now - lastFetch > 15 * 60e3;
+  const onlyImage = !full && texMode === 'dreame' && now - lastFetch > every;
+  if (!full && !onlyImage) return;
+  mapLoading = true;
+  try {
+    const url = a.entity_picture.startsWith('data:') ? a.entity_picture : withBust(a.entity_picture);
+    const img = await loadImage(url);
+    lastFetch = Date.now();
+    if (full){
+      MAP = analyzeMap(img, a); mapKey = key;
+      buildScene();
+      if (firstFit){ firstFit = false; setView(params.get('view') === 'top' ? 'top' : '3d'); }
+      showMsg('');
+    } else if (MAP && img.naturalWidth === MAP.w && img.naturalHeight === MAP.h){
+      MAP.srcCanvas.getContext('2d').clearRect(0, 0, MAP.w, MAP.h);
+      MAP.srcCanvas.getContext('2d').drawImage(img, 0, 0);
+      dreameTex.needsUpdate = true;
+    } else mapKey = '';
+  } catch(e){
+    console.error(e);
+    showMsg('Error al leer el mapa del Dreame: ' + e.message);
+  } finally { mapLoading = false; }
+}
+
+/* =====================================================================
+   DISPOSITIVOS
+   ===================================================================== */
+const LS_KEY = 'plano3d-dreame-pos';
+let savedPos = {}; try { savedPos = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch(e){}
 for (const d of DEVICES){
   const el = document.createElement('div');
   el.className = 'dev';
-  el.innerHTML = `<span class="ic">${d.icon}</span><span class="txt"><b>${d.name}</b><small>—</small></span>`;
+  el.innerHTML = `<span class="ic">${d.icon}</span><span class="txt"><b></b><small>—</small></span>`;
+  el.querySelector('b').textContent = d.name;
   d.el = el; d.small = el.querySelector('small');
-  bindPress(el, () => action(d.entity, d.tap || 'more-info', d.name), () => action(d.entity, 'more-info', d.name));
-  const obj = new CSS2DObject(el);
-  obj.position.set(d.pos[0], d.pos[2], d.pos[1]);
-  house.add(obj);
+  d.obj = new CSS2DObject(el); d.obj.visible = false;
+  scene.add(d.obj);
+  bindPress(el, () => action(d.entity, d.tap || 'more-info', d.name), () => action(d.entity, 'more-info', d.name), d);
+}
+function placeDevices(){
+  if (!MAP) return;
+  const perRoom = {};
+  for (const d of DEVICES){
+    const fixed = savedPos[d.name] || DEVICE_POS[d.name];
+    let X, Z;
+    if (fixed){ X = fixed[0] / 1000; Z = -fixed[1] / 1000; }
+    else {
+      const r = MAP.rooms.find(r => r.pix.length && norm(r.name).includes(norm(d.room))) ||
+                MAP.rooms.filter(r => r.pix.length).sort((a, b) => b.area - a.area)[0];
+      const n = (perRoom[r ? r.id : 'x'] = (perRoom[r ? r.id : 'x'] || 0) + 1);
+      const ang = n * 2.1 + 0.6, rad = 0.95;
+      X = (r ? r.X : 0) + Math.cos(ang) * rad; Z = (r ? r.Z : 0) + Math.sin(ang) * rad;
+    }
+    d.obj.position.set(X, d.h || 1.2, Z);
+    d.obj.visible = true;
+  }
+}
+
+/* =====================================================================
+   INTERACCIÓN: habitaciones, aspirado, colocar dispositivos
+   ===================================================================== */
+let uiMode = 'light', placing = false;
+const selected = new Set();
+
+function roomTap(r){
+  if (uiMode === 'clean'){
+    selected.has(r.id) ? selected.delete(r.id) : selected.add(r.id);
+    paintTexture(); refresh();
+    return;
+  }
+  if (r.light) action(r.light, 'toggle', r.name);
+  else toast(`${r.name}: sin luz asignada (mantén pulsado para opciones del robot)`);
+}
+function roomHold(r){
+  if (uiMode === 'clean' || !r.light){ if (ENT.vac) action(ENT.vac, 'more-info', 'Robot'); return; }
+  action(r.light, 'more-info', r.name);
+}
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function floorPoint(cx, cy){
+  const rc = renderer.domElement.getBoundingClientRect();
+  ndc.set(((cx - rc.left) / rc.width) * 2 - 1, -((cy - rc.top) / rc.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  return ray.ray.intersectPlane(floorPlane, p) ? p : null;
+}
+function roomAtWorld(X, Z){
+  if (!MAP) return null;
+  const [px, py] = ap(MAP.aff, X * 1000, -Z * 1000), x = Math.floor(px), y = Math.floor(py);
+  if (x < 0 || y < 0 || x >= MAP.w || y >= MAP.h) return null;
+  const k = MAP.label[y * MAP.w + x];
+  return k ? MAP.rooms[k - 1] : null;
+}
+
+// toques sobre el suelo del plano
+{
+  const cvs = renderer.domElement; let down = null;
+  cvs.addEventListener('pointerdown', e => {
+    if (!e.isPrimary){ if (down){ clearTimeout(down.t); down = null; } return; }
+    down = { x:e.clientX, y:e.clientY, held:false };
+    down.t = setTimeout(() => { if (!down) return; down.held = true; const p = floorPoint(down.x, down.y), r = p && roomAtWorld(p.x, p.z); if (r) roomHold(r); }, 550);
+  });
+  cvs.addEventListener('pointermove', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10){ clearTimeout(down.t); down = null; } });
+  cvs.addEventListener('pointerup', e => {
+    if (!down || !e.isPrimary) return;
+    clearTimeout(down.t);
+    if (!down.held){ const p = floorPoint(e.clientX, e.clientY), r = p && roomAtWorld(p.x, p.z); if (r && !placing) roomTap(r); }
+    down = null;
+  });
+  cvs.addEventListener('pointercancel', () => { if (down){ clearTimeout(down.t); down = null; } });
+}
+
+function bindPress(el, onTap, onHold, dev){
+  let t = null, held = false, sx = 0, sy = 0, drag = false;
+  el.addEventListener('pointerdown', e => {
+    e.stopPropagation(); held = false; sx = e.clientX; sy = e.clientY;
+    if (placing && dev){ drag = true; controls.enabled = false; el.classList.add('drag'); el.setPointerCapture(e.pointerId); return; }
+    t = setTimeout(() => { held = true; t = null; onHold(); }, 550);
+  });
+  el.addEventListener('pointermove', e => {
+    if (drag){ const p = floorPoint(e.clientX, e.clientY); if (p){ dev.obj.position.x = p.x; dev.obj.position.z = p.z; } return; }
+    if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10){ clearTimeout(t); t = null; }
+  });
+  el.addEventListener('pointerup', e => {
+    e.stopPropagation();
+    if (drag){
+      drag = false; controls.enabled = true; el.classList.remove('drag');
+      savedPos[dev.name] = [Math.round(dev.obj.position.x * 1000), Math.round(-dev.obj.position.z * 1000)];
+      localStorage.setItem(LS_KEY, JSON.stringify(savedPos));
+      return;
+    }
+    if (t){ clearTimeout(t); t = null; if (!held) onTap(); }
+  });
+  el.addEventListener('pointercancel', () => { if (t){ clearTimeout(t); t = null; } if (drag){ drag = false; controls.enabled = true; el.classList.remove('drag'); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 /* =====================================================================
    ACTUALIZACIÓN DE ESTADOS
    ===================================================================== */
-const WARM = new THREE.Color(0x7a5212), BLACK = new THREE.Color(0x000000);
+let refreshQueued = false;
+function scheduleRefresh(){ if (!refreshQueued){ refreshQueued = true; requestAnimationFrame(() => { refreshQueued = false; refresh(); }); } }
+
 function refresh(){
-  for (const r of ROOMS){
-    if (!r.light) continue;
-    const s = getState(r.light), on = isOn(s);
-    r.el.classList.toggle('on', on);
-    r.el.classList.toggle('missing', !s);
-    r.el.title = s ? '' : `No existe ${r.light}`;
-    r.mat.emissive.copy(on ? WARM : BLACK);
+  syncMap();
+  if (MAP){
+    for (const r of MAP.rooms){
+      if (!r.el) continue;
+      const s = r.light ? getState(r.light) : null;
+      r.el.classList.toggle('on', isOn(s));
+      r.el.classList.toggle('missing', !!r.light && !s);
+      r.el.classList.toggle('sel', selected.has(r.id));
+      r.el.title = r.light && !s ? `No existe ${r.light}` : '';
+    }
+    paintTexture();
   }
   for (const d of DEVICES){
     const s = getState(d.entity);
@@ -397,64 +800,116 @@ function refresh(){
     d.el.classList.toggle('missing', !s);
     let txt = s ? tr(s.state) : 'No encontrado';
     if (s && d.sub){
-      if (d.sub.startsWith('attr:')){
-        const v = s.attributes[d.sub.slice(5)];
-        if (v !== undefined) txt += ` · ${v}${d.unit || ''}`;
-      } else {
-        const ss = getState(d.sub);
-        if (ss) txt += ` · ${ss.state} ${ss.attributes.unit_of_measurement || ''}`;
-      }
+      if (d.sub.startsWith('attr:')){ const v = s.attributes[d.sub.slice(5)]; if (v !== undefined) txt += ` · ${v}${d.unit || ''}`; }
+      else { const ss = getState(d.sub); if (ss) txt += ` · ${ss.state} ${ss.attributes.unit_of_measurement || ''}`; }
     }
     d.small.textContent = txt;
   }
+  refreshVacuum();
   const m = mode();
   document.getElementById('status').textContent =
-    m === 'hass' ? '' : m === 'ws' ? 'Conectado por token' : 'Modo demo (fuera de Home Assistant)';
+    (m === 'hass' ? '' : m === 'ws' ? 'Conectado por token · ' : 'Modo demo (fuera de Home Assistant) · ') +
+    (MAP ? `${MAP.rooms.filter(r => r.pix.length).length} habitaciones del mapa Dreame` : '');
 }
-setInterval(refresh, 1000);
-refresh();
+
+function refreshVacuum(){
+  const panel = document.getElementById('vac');
+  const vs = getState(ENT.vac), cam = getState(ENT.cam);
+  panel.classList.toggle('show', !!vs);
+  if (cam && MAP){
+    const a = cam.attributes, vp = a.vacuum_position, cp = a.charger_position;
+    if (vp && vp.x != null){
+      robotTarget.set(vp.x / 1000, 0, -vp.y / 1000); robotAngle = (+vp.a || 0) * Math.PI / 180;
+      if (!robot.visible){ robot.position.copy(robotTarget); robot.rotation.y = robotAngle; robot.visible = true; }
+    } else robot.visible = false;
+    if (cp && cp.x != null){ charger.position.set(cp.x / 1000, 0.06, -cp.y / 1000); charger.rotation.y = (+cp.a || 0) * Math.PI / 180; charger.visible = true; }
+  }
+  if (!vs) return;
+  const bs = getState(ENT.bat);
+  const bat = bs ? bs.state : vs.attributes.battery_level;
+  const room = robot.visible ? roomAtWorld(robotTarget.x, robotTarget.z) : null;
+  document.getElementById('vName').textContent = vs.attributes.friendly_name || 'Robot';
+  document.getElementById('vState').textContent = [tr(vs.state), bat != null && bat !== '' ? `🔋 ${Math.round(bat)}%` : null,
+    room && vs.state !== 'docked' ? room.name : null].filter(Boolean).join(' · ');
+  panel.classList.toggle('cleaning', vs.state === 'cleaning');
+  panel.classList.toggle('error', vs.state === 'error');
+  const n = selected.size;
+  document.getElementById('vGo').textContent = n ? `▶ Limpiar ${n} ${n === 1 ? 'habitación' : 'habitaciones'}` :
+    vs.state === 'paused' ? '▶ Reanudar' : '▶ Limpiar todo';
+}
+
+document.getElementById('vHead').onclick = () => action(ENT.vac, 'more-info', 'Robot');
+document.getElementById('vGo').onclick = () => {
+  if (!ENT.vac) return;
+  if (selected.size){
+    const [dom, srv] = CONFIG.cleanService.split('.');
+    callService(dom, srv, { entity_id:ENT.vac, segments:[...selected] });
+    toast('Limpiando: ' + MAP.rooms.filter(r => selected.has(r.id)).map(r => r.name).join(', '));
+    selected.clear(); refresh();
+  } else callService('vacuum', 'start', { entity_id:ENT.vac });
+};
+document.getElementById('vPause').onclick = () => ENT.vac && callService('vacuum', 'pause', { entity_id:ENT.vac });
+document.getElementById('vDock').onclick = () => ENT.vac && callService('vacuum', 'return_to_base', { entity_id:ENT.vac });
 
 /* =====================================================================
    INTERFAZ
    ===================================================================== */
-function bindPress(el, onTap, onHold){
-  let t = null, held = false, sx = 0, sy = 0;
-  el.addEventListener('pointerdown', e => {
-    e.stopPropagation(); held = false; sx = e.clientX; sy = e.clientY;
-    t = setTimeout(() => { held = true; t = null; onHold(); }, 550);
-  });
-  el.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10){ clearTimeout(t); t = null; } });
-  el.addEventListener('pointerup', e => { e.stopPropagation(); if (t){ clearTimeout(t); t = null; if (!held) onTap(); } });
-  el.addEventListener('pointercancel', () => { if (t){ clearTimeout(t); t = null; } });
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-
 let toastTimer;
 function toast(msg){
   const el = document.getElementById('toast');
   el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
+function showMsg(html){ const el = document.getElementById('msg'); el.innerHTML = html; el.classList.toggle('show', !!html); }
 
-const TARGET = new THREE.Vector3(0.9, 0, -1.6);
 function setView(v){
+  const b = MAP ? MAP.bounds : { x0:-5, x1:5, z0:-4, z1:4 };
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
   const a = app.clientWidth / Math.max(app.clientHeight, 1);
-  const k = Math.max(1, 0.9 / a);
-  controls.target.copy(TARGET);
-  if (v === 'top') camera.position.set(TARGET.x, 17.5 * k, TARGET.z + 0.01);
-  else camera.position.set(TARGET.x + 4.5 * k, 10.5 * k, TARGET.z + 11.5 * k);
+  const size = Math.max((b.x1 - b.x0) / Math.max(a, 0.5), b.z1 - b.z0, 4), k = size / 8;
+  controls.target.set(cx, 0, cz);
+  if (v === 'top') camera.position.set(cx, 13.5 * k, cz + 0.01);
+  else camera.position.set(cx + 3.6 * k, 8.4 * k, cz + 9.2 * k);
   controls.update();
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('sel', b.dataset.view === v));
 }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  uiMode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('sel', x === b));
+  if (uiMode === 'clean') toast('Toca las habitaciones que quieres aspirar y pulsa ▶');
+  else { selected.clear(); paintTexture(); }
+  refresh();
+});
 document.getElementById('btnWalls').onclick = e => {
-  lowWalls = !lowWalls; buildWalls(lowWalls ? H_LOW : H);
+  lowWalls = !lowWalls;
+  if (wallMesh) wallMesh.scale.y = lowWalls ? CONFIG.wallLow / CONFIG.wallHeight : 1;
   e.target.textContent = lowWalls ? 'Paredes altas' : 'Paredes bajas';
 };
 document.getElementById('btnNames').onclick = e => {
   const c = document.body.classList.toggle('compact');
   e.target.textContent = c ? 'Mostrar nombres' : 'Ocultar nombres';
 };
+const btnTex = document.getElementById('btnTex');
+function applyTex(){
+  btnTex.classList.toggle('sel', texMode === 'dreame');
+  const f = mapGroup.getObjectByName('floor');
+  if (f){ f.material.map = texMode === 'dreame' ? dreameTex : floorTex; f.material.needsUpdate = true; }
+  if (texMode === 'dreame') lastFetch = 0;
+}
+btnTex.onclick = () => { texMode = texMode === 'dreame' ? 'clean' : 'dreame'; applyTex(); refresh(); };
+document.getElementById('btnPlace').onclick = e => {
+  placing = document.body.classList.toggle('placing');
+  e.target.classList.toggle('sel', placing);
+  document.getElementById('btnExport').classList.toggle('hidden', !placing);
+  if (placing) toast('Arrastra cada dispositivo a su sitio. Se guarda en esta tablet.');
+};
+document.getElementById('btnExport').onclick = async () => {
+  const txt = JSON.stringify(savedPos);
+  try { await navigator.clipboard.writeText(txt); toast('Copiado. Pégalo en DEVICE_POS del archivo para fijarlo en todas las pantallas.'); }
+  catch(e){ window.prompt('Copia esto en DEVICE_POS:', txt); }
+};
+applyTex();
 
 function resize(){
   const w = app.clientWidth, h = app.clientHeight;
@@ -463,15 +918,146 @@ function resize(){
 }
 window.addEventListener('resize', resize);
 resize();
-setView(params.get('view') === 'top' ? 'top' : '3d');
+setView('3d');
 if (params.get('walls') === 'low') document.getElementById('btnWalls').click();
 
 renderer.setAnimationLoop(() => {
   if (document.hidden) return;
+  if (robot.visible){
+    robot.position.lerp(robotTarget, 0.12);
+    let d = robotAngle - robot.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+    robot.rotation.y += d * 0.15;
+  }
   controls.update();
   renderer.render(scene, camera);
   labelR.render(scene, camera);
 });
+
+/* =====================================================================
+   MODO DEMO: mapa simulado con el formato de la integración Dreame
+   (se genera a partir de las medidas del plano anterior de la casa)
+   ===================================================================== */
+function buildDemo(){
+  const S = 50, MG = 0.5, PW = 9.86, PD = 7.06, EXT = 0.25, INT = 0.1;
+  const OX = 7.7, OZ = 6.9;                                   // posición de la base (salón)
+  const px = (x, z) => [Math.round((x + MG) * S), Math.round((z + MG) * S)];
+  const vac = (x, z) => [Math.round((x - OX) * 1000), Math.round(-(z - OZ) * 1000)];
+  const R = [
+    ['Dormitorio principal', [[0,2.7,0,3.0],[1.7,2.7,3.0,5.24]]], ['Vestidor', [[0,1.7,3.0,5.24]]],
+    ['Habitación de Naya', [[2.7,4.88,0,3.0]]], ['Zona de trabajo', [[4.88,7.0,0,3.2]]], ['Cocina', [[7.0,9.86,0,3.2]]],
+    ['Salón', [[7.0,9.86,3.2,7.06],[6.1,7.0,4.19,7.06]]], ['Recibidor', [[4.98,6.1,4.19,7.06]]],
+    ['Pasillo', [[2.7,4.88,3.0,4.19],[4.88,7.0,3.2,4.19]]], ['Baño 1', [[2.7,4.98,4.19,5.84]]],
+    ['Lavadero', [[2.7,4.98,5.84,7.06]]], ['Baño 2', [[0,2.7,5.24,7.06]]],
+  ];
+  const WL = [
+    [[-EXT,-EXT/2],[PW+EXT,-EXT/2],EXT,[[3.508,4.708],[5.247,6.447]]], [[-EXT,PD+EXT/2],[PW+EXT,PD+EXT/2],EXT],
+    [[-EXT/2,0],[-EXT/2,PD],EXT], [[PW+EXT/2,0],[PW+EXT/2,PD],EXT],
+    [[2.7,0],[2.7,3.0]], [[4.88,0],[4.88,3.2]], [[7.0,0],[7.0,4.19],INT,[[3.3,4.1]]],
+    [[2.7,3.0],[4.88,3.0],INT,[[4.0,4.8]]], [[4.88,3.2],[7.0,3.2],INT,[[5.0,5.8]]], [[2.7,3.0],[2.7,5.24],INT,[[3.25,4.05]]],
+    [[2.7,5.24],[2.7,PD]], [[0,5.24],[2.7,5.24],INT,[[1.85,2.6]]], [[1.7,3.0],[1.7,5.24],INT,[[3.6,4.6]]],
+    [[2.7,4.19],[7.0,4.19],INT,[[4.15,4.85],[5.2,6.1]]], [[2.7,5.84],[4.98,5.84]], [[4.98,4.19],[4.98,PD],INT,[[6.1,6.9]]],
+  ];
+  const cv = document.createElement('canvas');
+  [cv.width, cv.height] = px(PW + MG, PD + MG);
+  const ctx = cv.getContext('2d');
+  // colores de habitación estilo Dreame, vecinas con colores distintos
+  const PAL = [[171,199,248],[249,224,125],[184,217,141],[247,184,184],[205,185,245],[140,226,214]];
+  const touch = (a, b) => {
+    const ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 0.05;
+    return ((Math.abs(a[1]-b[0]) < .02 || Math.abs(a[0]-b[1]) < .02) && ov(a[2],a[3],b[2],b[3])) ||
+           ((Math.abs(a[3]-b[2]) < .02 || Math.abs(a[2]-b[3]) < .02) && ov(a[0],a[1],b[0],b[1]));
+  };
+  const colorIdx = [];
+  R.forEach(([, rs], i) => {
+    const used = new Set(R.slice(0, i).map((o, j) => o[1].some(a => rs.some(b => touch(a, b))) ? colorIdx[j] : -1));
+    colorIdx[i] = PAL.findIndex((_, k) => !used.has(k));
+  });
+  const rooms = {};
+  R.forEach(([name, rs], i) => {
+    ctx.fillStyle = `rgb(${PAL[colorIdx[i]]})`;
+    for (const [x1, x2, z1, z2] of rs){ const [a, b] = px(x1, z1), [c, d] = px(x2, z2); ctx.fillRect(a, b, c - a, d - b); }
+    const xs = rs.flatMap(r => [r[0], r[1]]), zs = rs.flatMap(r => [r[2], r[3]]);
+    const [x0, y1] = vac(Math.min(...xs), Math.min(...zs)), [x1, y0] = vac(Math.max(...xs), Math.max(...zs));
+    const big = rs[0], [cx, cy] = vac((big[0] + big[1]) / 2, (big[2] + big[3]) / 2);
+    rooms[i + 1] = { room_id:i + 1, name, x0, y0, x1, y1, x:cx, y:cy, color_index:colorIdx[i] };
+  });
+  ctx.fillStyle = 'rgb(150,150,150)';
+  for (const [a, b, t = INT, gaps = []] of WL){
+    const horiz = a[1] === b[1], s = horiz ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]), e = horiz ? Math.max(a[0], b[0]) : Math.max(a[1], b[1]);
+    const f = horiz ? a[1] : a[0], th = Math.max(t, 0.1);
+    let cur = s;
+    for (const [g0, g1] of [...gaps, [e, e]]){
+      if (g0 > cur){
+        const [p, q] = horiz ? px(cur, f - th/2) : px(f - th/2, cur), [r, u] = horiz ? px(g0, f + th/2) : px(f + th/2, g0);
+        ctx.fillRect(p, q, r - p, u - q);
+      }
+      cur = g1;
+    }
+  }
+  // un poco de "ruido" de mobiliario detectado por el LIDAR (patas, columnas)
+  ctx.fillStyle = 'rgb(150,150,150)';
+  [[8.15,3.95],[9.45,3.95],[8.15,4.4],[9.45,4.4],[7.35,1.85],[8.05,1.85],[7.35,2.85],[8.05,2.85]].forEach(([x, z]) => { const [a, b] = px(x, z); ctx.fillRect(a - 2, b - 2, 4, 4); });
+
+  const cal = [[0,0],[1000,0],[0,1000]].map(([vx, vy]) => { const [mx, my] = px(OX + vx / 1000, OZ - vy / 1000); return { vacuum:{ x:vx, y:vy }, map:{ x:mx, y:my } }; });
+  Object.assign(DEMO, {
+    'camera.dreame_demo_map': { state:'idle', attributes:{ friendly_name:'Dreame mapa', entity_picture:cv.toDataURL('image/png'),
+      calibration_points:cal, rooms, charger_position:{ x:0, y:0, a:90 }, vacuum_position:{ x:0, y:160, a:90 } } },
+    'vacuum.dreame_demo': { state:'docked', attributes:{ friendly_name:'Dreame' } },
+    'sensor.dreame_demo_battery_level': { state:'100', attributes:{ device_class:'battery', unit_of_measurement:'%' } },
+  });
+  [...ROOM_CONFIG.map(r => r.light), ...DEVICES.map(d => d.entity), ...DEVICES.map(d => d.sub)].forEach(id => {
+    if (id && id.includes('.') && !id.startsWith('attr:') && !DEMO[id]) DEMO[id] = { state:'off', attributes:{} };
+  });
+  DEMO['light.salon'] = { state:'on', attributes:{} };
+  DEMO['media_player.lg_webos_tv'] = { state:'on', attributes:{} };
+  DEMO['water_heater.ariston'] = { state:'eco', attributes:{ current_temperature:52 } };
+  DEMO['sensor.v2c_trydan_potencia_carga'] = { state:'0', attributes:{ unit_of_measurement:'kW' } };
+}
+
+let demoTargets = [], demoGoal = null, demoRooms = [];
+function demoService(domain, service, data){
+  const v = DEMO['vacuum.dreame_demo'];
+  if (domain === 'vacuum' || domain === 'dreame_vacuum'){
+    if (service === 'start'){ v.state = 'cleaning'; if (!demoRooms.length) demoRooms = []; }
+    else if (service === 'pause') v.state = 'paused';
+    else if (service === 'return_to_base'){ v.state = 'returning'; demoGoal = [0, 160]; }
+    else if (service === 'vacuum_clean_segment'){ v.state = 'cleaning'; demoRooms = [].concat(data.segments); demoGoal = null; }
+  } else {
+    const s = DEMO[data.entity_id] || (DEMO[data.entity_id] = { state:'off', attributes:{} });
+    if (service === 'toggle') s.state = isOn(s) ? 'off' : 'on';
+  }
+  refresh();
+}
+function demoTick(){
+  if (mode() !== 'demo' || !MAP) return;
+  const v = DEMO['vacuum.dreame_demo'], cam = DEMO['camera.dreame_demo_map'], bat = DEMO['sensor.dreame_demo_battery_level'];
+  const p = cam.attributes.vacuum_position;
+  if (v.state === 'cleaning' && !demoGoal){
+    const pool = MAP.rooms.filter(r => r.pix.length && (!demoRooms.length || demoRooms.includes(r.id)));
+    const r = pool[Math.floor(Math.random() * pool.length)];
+    for (let tries = 0; tries < 40; tries++){
+      const i = r.pix[Math.floor(Math.random() * r.pix.length)];
+      if (MAP.shade[i] < 250) continue;                                // lejos de paredes
+      const [vx, vy] = ap(MAP.inv, i % MAP.w, (i / MAP.w) | 0);
+      demoGoal = [vx, vy]; break;
+    }
+  }
+  if ((v.state === 'cleaning' || v.state === 'returning') && demoGoal){
+    const dx = demoGoal[0] - p.x, dy = demoGoal[1] - p.y, dist = Math.hypot(dx, dy), step = 60;
+    p.a = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (dist <= step){
+      p.x = demoGoal[0]; p.y = demoGoal[1]; demoGoal = null;
+      if (v.state === 'returning'){ v.state = 'docked'; p.a = 90; demoRooms = []; }
+    } else { p.x += dx / dist * step; p.y += dy / dist * step; }
+    bat.state = String(Math.max(5, +bat.state - 0.02));
+    scheduleRefresh();
+  } else if (v.state === 'docked' && +bat.state < 100){ bat.state = String(Math.min(100, +bat.state + 0.1)); }
+}
+
+if (!parentHass() && !useToken) buildDemo();
+setInterval(demoTick, 200);
+setInterval(refresh, 1000);
+refresh();
 </script>
 </body>
 </html>
